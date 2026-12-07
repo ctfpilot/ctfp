@@ -133,6 +133,7 @@ resource "kubernetes_config_map_v1" "ctfd_filebeat_config" {
         - drop_fields:
             fields: ["ecs.version"]
 
+      %{~if local.filebeat_enabled}
       output.elasticsearch:
         hosts: ["https://${var.filebeat_elasticsearch_host}:443"]
         username: "${var.filebeat_elasticsearch_username}"
@@ -149,6 +150,11 @@ resource "kubernetes_config_map_v1" "ctfd_filebeat_config" {
         ilm:
           enabled: true
           policy_name: "filebeat"
+      %{~else}
+      # Filebeat has no "null" output, so drop the events when no Elasticsearch host is set
+      output.discard:
+        enabled: true
+      %{~endif}
     EOF
   }
 }
