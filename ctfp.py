@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.10"
+# dependencies = [
+#     "python-hcl2>=8.1.2,<9",
+# ]
+# ///
 
 # CTFp CLI tool
 # Licensed under PolyForm Noncommercial License 1.0.0. 
@@ -12,6 +18,7 @@ import argparse
 import time
 import subprocess
 import shutil
+import json
 
 # Terraform parser - https://github.com/amplify-education/python-hcl2
 import hcl2
@@ -767,19 +774,41 @@ class TFVARS:
             exit(1)
             
     @staticmethod
+    def quote(value):
+        '''
+        python-hcl2 keeps the quotes on loaded string values, and writes unquoted strings as
+        expressions. Quote plain Python strings (e.g. the kubeconfig) so they are written as strings.
+        '''
+        if isinstance(value, str) and not value.startswith('"'):
+            return json.dumps(value)
+        if isinstance(value, list):
+            return [TFVARS.quote(v) for v in value]
+        if isinstance(value, dict):
+            return {k: TFVARS.quote(v) for k, v in value.items()}
+        return value
+
+    @staticmethod
+    def unquote(value):
+        '''
+        Return a loaded string value without its HCL quotes
+        '''
+        if isinstance(value, str) and value.startswith('"'):
+            return json.loads(value)
+        return value
+
+    @staticmethod
     def safe_write_tfvars(file_path: str, data: dict):
         '''
         Safely write a dictionary to a tfvars file and handle errors by exiting the program
-        
+
         :param file_path: The path to the tfvars file
         :param data: A dictionary containing the tfvars key-value pairs
         :return: None
         '''
-        
+
         try:
-            tree = hcl2.api.reverse_transform(data)
-            formatted_data = hcl2.api.writes(tree)
-            
+            formatted_data = hcl2.api.dumps(TFVARS.quote(data))
+
             with open(file_path, "w") as tfvars_file:
                 tfvars_file.write(formatted_data)
         except Exception as e:
@@ -1062,8 +1091,10 @@ class Terraform:
         
         # Check if fields include "<" or ">"
         def check_placeholders(value):
-            if isinstance(value, str) and (value.startswith("<") or value.startswith("https://github.com/<")) and value.endswith(">"):
-                return True
+            if isinstance(value, str):
+                stripped = value.strip('"').strip("'")
+                if (stripped.startswith("<") or stripped.startswith("https://github.com/<")) and stripped.endswith(">"):
+                    return True
             elif isinstance(value, dict):
                 for v in value.values():
                     if check_placeholders(v):
@@ -1090,8 +1121,8 @@ class Terraform:
         tfvars_data = TFVARS.safe_load_tfvars(self.get_path_tfvars())
         
         # Set environment variables for S3 backend
-        os.environ["AWS_ACCESS_KEY_ID"] = tfvars_data.get("terraform_backend_s3_access_key", "")
-        os.environ["AWS_SECRET_ACCESS_KEY"] = tfvars_data.get("terraform_backend_s3_secret_key", "")
+        os.environ["AWS_ACCESS_KEY_ID"] = TFVARS.unquote(tfvars_data.get("terraform_backend_s3_access_key", ""))
+        os.environ["AWS_SECRET_ACCESS_KEY"] = TFVARS.unquote(tfvars_data.get("terraform_backend_s3_secret_key", ""))
         
         if os.environ["AWS_ACCESS_KEY_ID"] == "" or os.environ["AWS_SECRET_ACCESS_KEY"] == "":
             Logger.error("S3 backend credentials not found in automated.tfvars. Please fill out terraform_backend_s3_access_key and terraform_backend_s3_secret_key as they are required to run the Terraform components.")
