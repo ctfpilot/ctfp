@@ -1,4 +1,9 @@
+locals {
+  filebeat_enabled = var.filebeat_elasticsearch_host != ""
+}
+
 resource "kubernetes_namespace" "logging-namespace" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name = "logging"
   }
@@ -8,9 +13,10 @@ resource "kubernetes_namespace" "logging-namespace" {
 }
 
 resource "kubernetes_secret" "es_credentials" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name      = "es-credentials"
-    namespace = kubernetes_namespace.logging-namespace.metadata.0.name
+    namespace = kubernetes_namespace.logging-namespace[0].metadata.0.name
   }
   data = {
     "username" = var.filebeat_elasticsearch_username
@@ -20,13 +26,15 @@ resource "kubernetes_secret" "es_credentials" {
 }
 
 resource "kubernetes_service_account" "filebeat_service_account" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name      = "filebeat"
-    namespace = kubernetes_namespace.logging-namespace.metadata.0.name
+    namespace = kubernetes_namespace.logging-namespace[0].metadata.0.name
   }
 }
 
 resource "kubernetes_cluster_role_v1" "filebeat_cluster_role" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name = "filebeat"
   }
@@ -38,25 +46,27 @@ resource "kubernetes_cluster_role_v1" "filebeat_cluster_role" {
 }
 
 resource "kubernetes_cluster_role_binding_v1" "filebeat_cluster_role_binding" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name = "filebeat"
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "ClusterRole"
-    name      = kubernetes_cluster_role_v1.filebeat_cluster_role.metadata.0.name
+    name      = kubernetes_cluster_role_v1.filebeat_cluster_role[0].metadata.0.name
   }
   subject {
     kind      = "ServiceAccount"
-    name      = kubernetes_service_account.filebeat_service_account.metadata.0.name
-    namespace = kubernetes_namespace.logging-namespace.metadata.0.name
+    name      = kubernetes_service_account.filebeat_service_account[0].metadata.0.name
+    namespace = kubernetes_namespace.logging-namespace[0].metadata.0.name
   }
 }
 
 resource "kubernetes_config_map" "filebeat_config" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name      = "filebeat-config"
-    namespace = kubernetes_namespace.logging-namespace.metadata.0.name
+    namespace = kubernetes_namespace.logging-namespace[0].metadata.0.name
   }
   data = {
     "filebeat.yml" = <<-EOF
@@ -96,9 +106,10 @@ resource "kubernetes_config_map" "filebeat_config" {
 }
 
 resource "kubernetes_daemonset" "filebeat_daemonset" {
+  count = local.filebeat_enabled ? 1 : 0
   metadata {
     name      = "filebeat"
-    namespace = kubernetes_namespace.logging-namespace.metadata.0.name
+    namespace = kubernetes_namespace.logging-namespace[0].metadata.0.name
     labels = {
       k8s-app = "filebeat-logging"
       version = "v1"
@@ -125,7 +136,7 @@ resource "kubernetes_daemonset" "filebeat_daemonset" {
       }
 
       spec {
-        service_account_name = kubernetes_service_account.filebeat_service_account.metadata.0.name
+        service_account_name = kubernetes_service_account.filebeat_service_account[0].metadata.0.name
 
         toleration {
           key    = "node-role.kubernetes.io/control-plane"
@@ -211,7 +222,7 @@ resource "kubernetes_daemonset" "filebeat_daemonset" {
         volume {
           name = "filebeat-config"
           config_map {
-            name = kubernetes_config_map.filebeat_config.metadata.0.name
+            name = kubernetes_config_map.filebeat_config[0].metadata.0.name
           }
         }
       }
@@ -221,6 +232,6 @@ resource "kubernetes_daemonset" "filebeat_daemonset" {
   depends_on = [
     kubernetes_namespace.logging-namespace,
     kubernetes_secret.es_credentials,
-    kubernetes_config_map.filebeat_config
+    kubernetes_config_map.filebeat_config,
   ]
 }

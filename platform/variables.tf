@@ -61,18 +61,22 @@ variable "git_token" {
 variable "filebeat_elasticsearch_host" {
   type        = string
   nullable    = false
-  description = "The hostname of the Elasticsearch instance for Filebeat to send logs to. Must be a https 443 endpoint."
+  default     = ""
+  description = "The hostname of the Elasticsearch instance for Filebeat to send logs to. Must be a https 443 endpoint. Leave empty to disable Filebeat."
 }
 
 variable "filebeat_elasticsearch_username" {
   type        = string
   nullable    = false
+  default     = ""
   description = "The username for Elasticsearch authentication."
 }
 
 variable "filebeat_elasticsearch_password" {
   type        = string
   nullable    = false
+  default     = ""
+  sensitive   = true
   description = "The password for Elasticsearch authentication."
 }
 
