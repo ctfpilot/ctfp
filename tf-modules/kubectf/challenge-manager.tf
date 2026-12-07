@@ -163,6 +163,11 @@ resource "kubernetes_deployment_v1" "challenge-manager" {
       spec {
         service_account_name = kubernetes_service_account_v1.challenge-manager.metadata.0.name
 
+        # The kube-ctf image has no arm64 build
+        node_selector = {
+          "kubernetes.io/arch" = "amd64"
+        }
+
         image_pull_secrets {
           name = var.ghcr_token != "" ? module.pull-secret[local.management_namespace].pull-secret : ""
         }

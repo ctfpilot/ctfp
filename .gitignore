@@ -44,3 +44,6 @@ __pycache__/
 **/__pycache__
 
 **/.env
+
+# macOS
+.DS_Store

@@ -95,4 +95,8 @@ resource "kubernetes_manifest" "application" {
       }
     }
   }
+
+  field_manager {
+    force_conflicts = true
+  }
 }

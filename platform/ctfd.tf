@@ -128,7 +128,7 @@ resource "kubernetes_secret_v1" "kube-ctf" {
   }
 
   data = {
-    "host"   = "https://manager.${var.cluster_dns_management}"
+    "host"   = "https://manager.${local.dns_management}"
     "secret" = var.kubectf_auth_secret
   }
 
@@ -207,7 +207,7 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
             - add_fields:
                 target: ''
                 fields:
-                  cluster: "${var.cluster_dns_management}"
+                  cluster: "${local.dns_management}"
                   application: "ctfd"
                   file: "submissions.log"
         - type: filestream
@@ -219,7 +219,7 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
             - add_fields:
                 target: ''
                 fields:
-                  cluster: "${var.cluster_dns_management}"
+                  cluster: "${local.dns_management}"
                   application: "ctfd"
                   file: "logins.log"
         - type: filestream
@@ -231,7 +231,7 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
             - add_fields:
                 target: ''
                 fields:
-                  cluster: "${var.cluster_dns_management}"
+                  cluster: "${local.dns_management}"
                   application: "ctfd"
                   file: "registrations.log"
 
@@ -309,7 +309,7 @@ module "ctfd-ingress" {
   namespace          = kubernetes_namespace_v1.ctfd.metadata.0.name
   service_name       = "ctfd"
   ingress_name       = "ctfd-ingress"
-  hostname           = var.cluster_dns_platform
+  hostname           = local.dns_platform
   traefik_middleware = "errors-ctfd@kubernetescrd"
 
   depends_on = [

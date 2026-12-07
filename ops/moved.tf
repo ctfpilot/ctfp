@@ -36,3 +36,15 @@ moved {
   from = kubernetes_daemonset.filebeat_daemonset
   to   = kubernetes_daemonset.filebeat_daemonset[0]
 }
+
+# Cloudflare is not used on EKS (Route 53 instead)
+moved {
+  from = kubernetes_secret.cloudflare_api_key_secret
+  to   = kubernetes_secret.cloudflare_api_key_secret[0]
+}
+
+# k3s-only Traefik configuration
+moved {
+  from = kubernetes_manifest.traefik-additional-config
+  to   = kubernetes_manifest.traefik-additional-config[0]
+}

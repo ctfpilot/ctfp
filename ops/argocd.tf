@@ -92,7 +92,7 @@ resource "kubernetes_ingress_v1" "argocd-ingress" {
     }
 
     rule {
-      host = "argocd.${var.cluster_dns_management}"
+      host = "argocd.${local.dns_management}"
       http {
         path {
           backend {
@@ -109,7 +109,7 @@ resource "kubernetes_ingress_v1" "argocd-ingress" {
 
     tls {
       hosts = [
-        "argocd.${var.cluster_dns_management}"
+        "argocd.${local.dns_management}"
       ]
 
       secret_name = "argocd-cert"

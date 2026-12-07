@@ -3,11 +3,11 @@ resource "null_resource" "wait_for_url" {
   provisioner "local-exec" {
     interpreter = ["bash", "-c"]
     command     = <<EOT
-      for i in {1..50}; do
-        echo "Checking if ${var.cluster_dns_platform} is reachable (attempt $i)..."
-        if curl --silent --head --fail https://${var.cluster_dns_platform}/setup; then
+      for i in {1..120}; do
+        echo "Checking if ${local.dns_platform} is reachable (attempt $i)..."
+        if curl --silent --head --fail https://${local.dns_platform}/setup; then
           echo "CTFd is reachable!"
-          if curl --silent --head --fail https://ctfd-manager.${var.cluster_dns_management}/api/status; then
+          if curl --silent --head --fail https://ctfd-manager.${local.dns_management}/api/status; then
             echo "Manager is reachable!"
             exit 0
           fi
@@ -83,11 +83,30 @@ resource "null_resource" "configure-ctfd" {
   provisioner "local-exec" {
     command     = <<EOT
 	  echo "Configuring CTFd through manager..."
+      python3 -c "
+import json
+from datetime import datetime
+
+path = '${path.module}/ctfd_config.json'
+with open(path) as f:
+    payload = json.load(f)
+
+def to_epoch(value):
+    if not value:
+        return None
+    return str(int(datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()))
+
+payload['start'] = to_epoch(payload.get('start'))
+payload['end'] = to_epoch(payload.get('end'))
+
+with open(path, 'w') as f:
+    json.dump(payload, f)
+"
       curl -sSL -X POST \
         -H "Authorization: Bearer ${var.ctfd_manager_password}" \
         -H "Content-Type: application/json" \
         --data-binary "@${path.module}/ctfd_config.json" \
-        "https://ctfd-manager.${var.cluster_dns_management}/api/ctfd/setup"
+        "https://ctfd-manager.${local.dns_management}/api/ctfd/setup"
       rm "${path.module}/ctfd_config.json"
     EOT
     interpreter = ["bash", "-c"]

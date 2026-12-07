@@ -16,6 +16,11 @@ crash.*.log
 *.tfvars
 *.tfvars.json
 
+# challenges-list.<environment>.tfvars files hold only the non-sensitive challenge lists
+# (challenges_static/shared/instanced) and are meant to be shared and tracked by all devs,
+# so new challenges aren't lost/overwritten between deploys.
+!challenges-list.*.tfvars
+
 # Ignore override files as they are usually used to override resources locally and so
 # are not checked in
 override.tf

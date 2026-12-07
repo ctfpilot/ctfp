@@ -37,10 +37,13 @@ resource "kubernetes_manifest" "mariadb-cluster-backup" {
 
       storage = {
         s3 = {
-          bucket   = var.s3_bucket
-          region   = var.s3_region
-          prefix   = "backups/mariadb/${var.cluster_name}"
-          endpoint = var.s3_endpoint
+          bucket = var.s3_bucket
+          region = var.s3_region
+          prefix = "backups/mariadb/${var.cluster_name}"
+          # The backup tool (Minio client) rejects an empty endpoint with
+          # "Endpoint: does not follow ip address or domain name standards", which makes every
+          # backup job fail. On AWS ctfp.py leaves s3_endpoint empty, so fall back to the regional endpoint.
+          endpoint = var.s3_endpoint != "" ? var.s3_endpoint : "s3.${var.s3_region}.amazonaws.com"
           accessKeyIdSecretKeyRef = {
             name = "s3-access-${var.cluster_name}"
             key  = "accessKey"

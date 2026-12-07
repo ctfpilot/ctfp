@@ -26,14 +26,40 @@ variable "environment" {
   nullable    = false
 }
 
+variable "eks_cluster_name" {
+  type        = string
+  default     = ""
+  description = "Name of the EKS cluster. Leave empty when not using AWS."
+}
+
+variable "aws_region" {
+  type        = string
+  default     = ""
+  description = "AWS region. Only used on the EKS path."
+}
+
+variable "route53_zone_ctf" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for CTF challenges. Only used on the EKS path."
+}
+
+variable "route53_zone_management" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for the management subdomain. Only used on the EKS path."
+}
+
 variable "cluster_dns_management" {
   type        = string
+  default     = ""
   description = "The specific domain name to use for the DNS records for the management part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_management`"
   nullable    = false
 }
 
 variable "cluster_dns_ctf" {
   type        = string
+  default     = ""
   description = "The domain name to use for the DNS records for the CTF challenges part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_ctf`"
   nullable    = false
 }
@@ -122,7 +148,7 @@ variable "challenges_branch" {
 variable "image_instancing_fallback" {
   type        = string
   description = "The docker image for the instancing fallback deployment. See https://github.com/ctfpilot/instancing-fallback"
-  default     = "ghcr.io/ctfpilot/instancing-fallback:1.0.2"
+  default     = "ghcr.io/ctfpilot/instancing-fallback:1.0.3"
 }
 
 variable "image_kubectf" {

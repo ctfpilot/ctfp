@@ -83,7 +83,7 @@ resource "kubernetes_config_map" "filebeat_config" {
         - add_fields:
             target: ''
             fields:
-              cluster_dns: "${var.cluster_dns_management}"
+              cluster_dns: "${local.dns_management}"
 
       output.elasticsearch:
         hosts: ["https://${var.filebeat_elasticsearch_host}:443"]

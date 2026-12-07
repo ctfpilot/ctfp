@@ -1,8 +1,9 @@
 module "kube_ctf" {
   source = "../tf-modules/kubectf"
 
-  challenge_dns  = var.cluster_dns_ctf
-  management_dns = var.cluster_dns_management
+  challenge_dns   = local.dns_ctf
+  management_dns  = local.dns_management
+  challenges_host = local.challenges_host
 
   org_name     = "ctfpilot.com"
   cert_manager = "cert-manager-global"

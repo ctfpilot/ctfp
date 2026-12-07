@@ -91,6 +91,36 @@ traefik_trusted_ips      = [] # List of additional trusted IPs to pass to Traefi
 hcloud_token = "<hetzner-token>" # Hetzner cloud project token (obtained from a specific project in Hetzner cloud)
 
 # ------------------------
+# AWS / EKS configuration
+# ------------------------
+# Used when deploying with: python ctfp.py deploy cluster --provider aws
+# Credentials are NOT stored here — supply them via the ambient AWS credential chain:
+#   $ aws sso login --profile <profile>
+# or by setting AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN in the environment.
+
+aws_region             = "eu-west-1"                                     # AWS region for the EKS cluster
+aws_availability_zones = ["eu-west-1a", "eu-west-1b", "eu-west-1c"]     # AZs to spread nodes across (must match aws_region)
+eks_cluster_name       = "ctfp"                                          # Name of the EKS cluster
+eks_cluster_version    = "1.36"                                          # Kubernetes version
+# eks_enforce_network_policies = true # Enforce NetworkPolicies (required for the challenge egress block). Only disable for debugging
+
+# Route 53 hosted zone names (must already exist in your AWS account)
+route53_zone_management = "<management-zone>"  # e.g. "mgmt.example.com"
+route53_zone_platform   = "<platform-zone>"    # e.g. "ctf.example.com"
+route53_zone_ctf        = "<ctf-zone>"         # e.g. "challs.example.com"
+
+# Note: node sizing and autoscaling are managed automatically by EKS Auto Mode.
+# A dedicated "challs" NodePool with PreferNoSchedule taint is created by Terraform.
+
+# Warm pool: free pod slots to keep per NodePool so instances start without waiting for a new node.
+# Each t4g.medium "challs" node fits 13 challenge pods. Raise before the CTF starts, lower afterwards.
+# eks_warm_pool_slots = { challs = 39, "pwn-challs" = 6 }
+
+# The cert-manager Route 53 settings (cert_manager_route53_*) and the S3 settings (s3_* and ctf_s3_*)
+# are generated from the cluster-eks outputs on `deploy cluster --provider aws`, and written to the
+# git-ignored cluster-eks/outputs.<env>.tfvars. Values in that file take precedence over this file.
+
+# ------------------------
 # SSH
 # ------------------------
 # The following tokens are base64 encoded public and private keys.
@@ -183,7 +213,7 @@ db_password      = "<db-password>"      # Database password
 # db_timezone      = "UTC"              # Timezone for the MariaDB cluster (e.g. "+2:00" or "UTC") and the backup cron schedule. DB timezone is immutable after cluster creation; backup schedule timezone can be changed anytime. Default is "UTC".
 # db_anti_affinity = null               # Whether to enable anti-affinity for the MariaDB cluster pods. Defaults to true for standard and HA, and false for single-node deployment types. More information at https://github.com/mariadb-operator/mariadb-operator/blob/main/docs/high_availability.md#pod-anti-affinity.
 
-# S3 backup
+# S3 backup (on AWS/EKS these are generated from the cluster-eks outputs, see above)
 s3_bucket     = "<bucket>"     # S3 bucket name for backups
 s3_region     = "<region>"     # S3 region for backups
 s3_endpoint   = "<endpoint>"   # S3 endpoint for backups
@@ -234,7 +264,7 @@ ctf_logo_path = "data/logo.png" # Path to the CTF logo file (e.g., "ctf-logo.png
 
 ctfd_secret_key = "<secret>" # Secret key for CTFd
 
-# CTFd S3 Configuration
+# CTFd S3 Configuration (on AWS/EKS these are generated from the cluster-eks outputs, see above)
 ctf_s3_bucket     = "<bucket>"     # S3 bucket name for CTFd files
 ctf_s3_region     = "<region>"     # S3 region for CTFd files
 ctf_s3_endpoint   = "<endpoint>"   # S3 endpoint for CTFd files
@@ -262,6 +292,9 @@ ctfd_k8s_deployment_branch     = ""                          # Git branch for CT
 # ------------------------
 chall_whitelist_ips = ["<ip1>", "<ip2>"] # List of IPs to whitelist for challenge access
 
+# The challenge lists below may instead be kept in a git-tracked challenges/challenges-list.<env>.tfvars
+# file (e.g. challenges/challenges-list.test.tfvars), so they can be shared between team members.
+# If that file exists, the CLI uses it and ignores the lists set here.
 challenges_static = {
   "<category>" = ["<challenge_slug1>", "<challenge_slug2>"],
 } # List of static challenges to deploy. Needs to be the slugs of the challenges
@@ -281,11 +314,11 @@ challenges_branch     = ""                          # Branch of the Git reposito
 # Values are maintained within each component as defaults.
 # You can override these values by uncommenting and setting your own images here.
 
-# image_error_fallback      = "ghcr.io/ctfpilot/error-fallback:1.2.1"      # The docker image for the error fallback deployment. See https://github.com/ctfpilot/error-fallback
+# image_error_fallback      = "ghcr.io/ctfpilot/error-fallback:1.2.2"      # The docker image for the error fallback deployment. See https://github.com/ctfpilot/error-fallback
 # image_filebeat            = "docker.elastic.co/beats/filebeat:8.19.19"    # The docker image for Filebeat
 # image_ctfd_manager        = "ghcr.io/ctfpilot/ctfd-manager:1.0.1"        # Docker image for the CTFd Manager deployment
 # image_ctfd_exporter       = "ghcr.io/the0mikkel/ctfd-exporter:1.1.1"     # Docker image for the CTFd Exporter
-# image_instancing_fallback = "ghcr.io/ctfpilot/instancing-fallback:1.0.2" # The docker image for the instancing fallback deployment. See https://github.com/ctfpilot/instancing-fallback
+# image_instancing_fallback = "ghcr.io/ctfpilot/instancing-fallback:1.0.3" # The docker image for the instancing fallback deployment. See https://github.com/ctfpilot/instancing-fallback
 # image_kubectf             = "ghcr.io/ctfpilot/kube-ctf:1.0.1"            # The docker image for the kube-ctf deployment. See https://github.com/ctfpilot/kube-ctf
 
 # ----------------------
@@ -301,6 +334,7 @@ challenges_branch     = ""                          # Branch of the Git reposito
 # mariadb_operator_version      = "26.6.0" # The version of the MariaDB Operator Helm chart to deploy. More information at https://github.com/mariadb-operator/mariadb-operator
 # kube_prometheus_stack_version = "87.21.0" # The version of the kube-prometheus-stack Helm chart to deploy. More information at https://github.com/prometheus-community/helm-charts/
 # redis_operator_version        = "0.25.0" # The version of the Redis Operator Helm chart to deploy. More information at https://github.com/OT-CONTAINER-KIT/redis-operator
+# traefik_chart_version         = "34.4.1" # The version of the Traefik Helm chart to deploy (EKS only, k3s ships its own Traefik). More information at https://github.com/traefik/traefik-helm-chart
 # mariadb_version               = "26.6.0" # The version of MariaDB deploy. More information at https://github.com/mariadb-operator/mariadb-operator
 
 # ----------------------

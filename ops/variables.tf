@@ -24,34 +24,63 @@ variable "environment" {
   default     = "test"
 }
 
+variable "eks_cluster_name" {
+  type        = string
+  description = "Name of the EKS cluster — used for NodePool subnet/SG selectors. Leave empty when not using AWS."
+  default     = ""
+}
+
+variable "eks_warm_pool_slots" {
+  type        = map(number)
+  description = "Free pod slots to keep warm per EKS NodePool, e.g. { challs = 39, \"pwn-challs\" = 6 }. Each t4g.medium challs node fits 13 challenge pods. Empty disables the warm pool."
+  default     = {}
+}
+
 variable "email" {
   description = "Email to use for the ACME certificate"
 }
 
 variable "cloudflare_api_token" {
-  sensitive   = true # Requires terraform >= 0.14
+  sensitive   = true
   type        = string
-  description = "Cloudflare API Token for updating the DNS records (Zone.Zone.Read and Zone.DNS.Edit permissions required for the two following domains)"
+  default     = ""
+  description = "Cloudflare API Token (Hetzner path only). Leave empty when using AWS/Route 53."
 }
 
 variable "cloudflare_dns_management" {
   type        = string
-  description = "The top level domain (TLD) to use for the DNS records for the management part of the cluster"
+  default     = ""
+  description = "Cloudflare zone for management DNS (Hetzner path only). Leave empty when using AWS/Route 53."
 }
 
 variable "cloudflare_dns_platform" {
   type        = string
-  description = "The top level domain (TLD) to use for the DNS records for the platform part of the cluster"
+  default     = ""
+  description = "Cloudflare zone for platform DNS (Hetzner path only). Leave empty when using AWS/Route 53."
 }
 
 variable "cloudflare_dns_ctf" {
   type        = string
-  description = "The top level domain (TLD) to use for the DNS records for the CTF challenges part of the cluster"
+  default     = ""
+  description = "Cloudflare zone for CTF DNS (Hetzner path only). Leave empty when using AWS/Route 53."
 }
 
 variable "cluster_dns_management" {
   type        = string
+  default     = ""
   description = "The specific domain name to use for the DNS records for the management part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_management`"
+}
+
+variable "cluster_dns_platform" {
+  type        = string
+  default     = ""
+  description = "The specific domain name to use for the DNS records for the platform part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_platform`"
+}
+
+variable "cluster_dns_ctf" {
+  type        = string
+  default     = ""
+  description = "The specific domain name to use for the DNS records for the CTF part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_ctf`"
 }
 
 variable "traefik_namespace" {
@@ -129,6 +158,7 @@ variable "discord_webhook_url" {
   type        = string
   description = "Discord webhook URL for notifications"
   sensitive   = true
+  default     = ""
 }
 
 variable "ghcr_username" {
@@ -198,7 +228,7 @@ variable "grafana_admin_password" {
 variable "image_error_fallback" {
   type        = string
   description = "The docker image for the error fallback deployment. See https://github.com/ctfpilot/error-fallback"
-  default     = "ghcr.io/ctfpilot/error-fallback:1.2.1"
+  default     = "ghcr.io/ctfpilot/error-fallback:1.2.2"
 }
 
 variable "errors_replicas" {
@@ -225,6 +255,66 @@ variable "cert_manager_version" {
   type        = string
   description = "The version of cert-manager Helm chart to deploy. More information at https://github.com/cert-manager/cert-manager"
   default     = "1.20.0"
+}
+
+variable "aws_region" {
+  type        = string
+  default     = ""
+  description = "AWS region. Only used on the EKS path for Route 53 record management."
+}
+
+variable "route53_zone_management" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for management services. Only used on the EKS path."
+}
+
+variable "route53_zone_platform" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for the CTFd platform. Only used on the EKS path."
+}
+
+variable "route53_zone_ctf" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for CTF challenges. Only used on the EKS path."
+}
+
+variable "traefik_chart_version" {
+  type        = string
+  description = "The version of the Traefik Helm chart to deploy. Only used on the EKS path, as k3s ships its own Traefik. More information at https://github.com/traefik/traefik-helm-chart"
+  default     = "34.4.1"
+}
+
+variable "cert_manager_route53_role_arn" {
+  type        = string
+  default     = ""
+  description = "IAM role ARN for cert-manager Route 53 DNS-01 solver (EKS only). Leave empty to use Cloudflare (Hetzner path)."
+}
+
+variable "cert_manager_route53_region" {
+  type        = string
+  default     = ""
+  description = "AWS region for Route 53 DNS-01 solver. Only used when cert_manager_route53_role_arn is set. Defaults to aws_region."
+}
+
+variable "cert_manager_route53_zone_management" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone ID for the management zone. Only used when cert_manager_route53_role_arn is set."
+}
+
+variable "cert_manager_route53_zone_platform" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone ID for the platform zone. Only used when cert_manager_route53_role_arn is set."
+}
+
+variable "cert_manager_route53_zone_ctf" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone ID for the CTF zone. Only used when cert_manager_route53_role_arn is set."
 }
 
 variable "descheduler_version" {

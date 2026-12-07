@@ -161,6 +161,7 @@ resource "kubernetes_manifest" "traefik-errors-middleware" {
 
   depends_on = [
     kubernetes_namespace.errors,
-    kubernetes_service_v1.errors
+    kubernetes_service_v1.errors,
+    helm_release.traefik,
   ]
 }

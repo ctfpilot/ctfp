@@ -122,7 +122,7 @@ module "shared_challenges" {
   helm = {
     valuesObject = {
       kubectf = {
-        host = "challs.${var.cluster_dns_ctf}"
+        host = local.challenges_host
       }
     }
   }
@@ -154,7 +154,7 @@ module "instanced_challenges" {
   helm = {
     valuesObject = {
       kubectf = {
-        host = "challs.${var.cluster_dns_ctf}"
+        host = local.challenges_host
       }
     }
   }
@@ -187,7 +187,7 @@ module "static_challenges" {
   helm = {
     valuesObject = {
       kubectf = {
-        host = "challs.${var.cluster_dns_ctf}"
+        host = local.challenges_host
       }
     }
   }

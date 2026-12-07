@@ -135,11 +135,13 @@ alertmanager:
             - alertname =~ "UnusedCpu|UnusedMemory|KubeSchedulerDown|KubeControllerManagerDown|KubeProxyDown"
 
         # Matches anything
-        - receiver: "discord"
+        - receiver: "%{ if discord_webhook_url != "" }discord%{ else }null%{ endif }"
     receivers:
+%{ if discord_webhook_url != "" ~}
       - name: discord
         discord_configs:
           - webhook_url: "${discord_webhook_url}"
+%{ endif ~}
       - name: "null"
 # prometheus-node-exporter:
 #   hostRootFsMount:
