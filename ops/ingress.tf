@@ -18,7 +18,8 @@ resource "kubernetes_secret" "traefik_basic_auth" {
   }
 
   depends_on = [
-    htpasswd_password.traefik_basic_auth
+    htpasswd_password.traefik_basic_auth,
+    helm_release.traefik,
   ]
 }
 
@@ -39,6 +40,7 @@ resource "kubernetes_manifest" "traefik_basic_auth" {
   }
 
   depends_on = [
-    kubernetes_secret.traefik_basic_auth
+    kubernetes_secret.traefik_basic_auth,
+    helm_release.traefik,
   ]
 }

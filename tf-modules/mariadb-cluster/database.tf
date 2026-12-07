@@ -72,18 +72,47 @@ resource "kubernetes_manifest" "mariadb-cluster" {
             enabled = true
           }
           gracefulShutdownTimeout = "1s"
+
+          # Keeps the agent from being starved under CPU contention, which fails its probes
+          resources = {
+            requests = {
+              cpu    = "50m"
+              memory = "64Mi"
+            }
+            limits = {
+              cpu    = "250m"
+              memory = "256Mi"
+            }
+          }
+
+          # Loosen the probe timeout/threshold so a brief scheduling delay
+          # under contention doesn't immediately flip the probe to failed.
+          livenessProbe = {
+            initialDelaySeconds = 20
+            periodSeconds       = 10
+            timeoutSeconds      = 5
+            failureThreshold    = 3
+          }
+
+          readinessProbe = {
+            initialDelaySeconds = 20
+            periodSeconds       = 10
+            timeoutSeconds      = 5
+            failureThreshold    = 3
+          }
         }
 
 
         recovery = {
-          enabled                    = true
-          minClusterSize             = 1
-          forceClusterBootstrapInPod = "${var.cluster_name}-0"
-          clusterMonitorInterval     = "10s"
-          clusterHealthyTimeout      = "30s"
-          clusterBootstrapTimeout    = "10m0s"
-          podRecoveryTimeout         = "5m0s"
-          podSyncTimeout             = "5m0s"
+          enabled        = true
+          minClusterSize = 1
+          # Don't set forceClusterBootstrapInPod: bootstrapping from a fixed pod that is behind
+          # can lose data. Without it the operator bootstraps from the most advanced node.
+          clusterMonitorInterval  = "10s"
+          clusterHealthyTimeout   = "30s"
+          clusterBootstrapTimeout = "10m0s"
+          podRecoveryTimeout      = "5m0s"
+          podSyncTimeout          = "5m0s"
 
           job = {
             metadata = {
@@ -186,8 +215,19 @@ resource "kubernetes_manifest" "mariadb-cluster" {
         }
       ]
 
+      # A Galera cluster of 3 loses quorum when 2 nodes are down. "66%" of 3 replicas allowed 2
+      # voluntary evictions at once; never allow more than one pod to be taken down at a time.
       podDisruptionBudget = {
-        maxUnavailable = "66%"
+        maxUnavailable = 1
+      }
+
+      # Stop Karpenter / EKS Auto Mode from consolidating ("Underutilized") or otherwise voluntarily
+      # disrupting the database pods. Replacing Galera nodes in quick succession can wipe the
+      # cluster state. Forced events (node expiry, spot reclaim, node failure) still respect the PDB.
+      podMetadata = {
+        annotations = {
+          "karpenter.sh/do-not-disrupt" = "true"
+        }
       }
 
       updateStrategy = {

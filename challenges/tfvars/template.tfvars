@@ -50,6 +50,9 @@ challenges_shared = {
 challenges_instanced = {
   "<category>" = ["<challenge_slug1>", "<challenge_slug2>"],
 } # List of instanced challenges to deploy. Needs to be the slugs of the challenges
+# When using the CLI, these lists may instead be kept in the git-tracked challenges/challenges-list.<env>.tfvars
+# file, which then takes precedence. When applying manually, pass it explicitly:
+# `tofu apply -var-file=data.tfvars -var-file=challenges-list.test.tfvars`
 
 challenges_repository = "<url>"    # URL of the Git repository containing the challenge definitions
 challenges_branch     = "<branch>" # Branch of the Git repository to use for the challenge definitions. Leave empty for environment based branch (environment == prod ? main : develop)
@@ -60,5 +63,5 @@ challenges_branch     = "<branch>" # Branch of the Git repository to use for the
 # Values are maintained in the variables.tf file.
 # You can override these values by uncommenting and setting your own images here.
 
-# image_instancing_fallback = "ghcr.io/ctfpilot/instancing-fallback:1.0.2" # The docker image for the instancing fallback deployment. See https://github.com/ctfpilot/instancing-fallback
+# image_instancing_fallback = "ghcr.io/ctfpilot/instancing-fallback:1.0.3" # The docker image for the instancing fallback deployment. See https://github.com/ctfpilot/instancing-fallback
 # image_kubectf             = "ghcr.io/ctfpilot/kube-ctf:1.0.1"            # The docker image for the kube-ctf deployment. See https://github.com/ctfpilot/kube-ctf

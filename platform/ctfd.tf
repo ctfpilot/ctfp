@@ -82,7 +82,7 @@ module "database" {
   mariadb_cluster_namespace = kubernetes_namespace_v1.db.metadata.0.name
   namespace                 = kubernetes_namespace_v1.ctfd.metadata.0.name
   db_connection_secret_name = "${local.db_name}-connection"
-  db_connection_format      = "mysql+pymysql://{{ .Username }}:{{ .Password }}@{{ .Host }}:{{ .Port }}/{{ .Database }}{{ .Params }}"
+  db_connection_format      = "mysql+pymysql://{{ .Username }}:{{ urlquery .Password }}@{{ .Host }}:{{ .Port }}/{{ .Database }}{{ .Params }}"
 
   depends_on = [
     module.db-cluster
@@ -110,11 +110,14 @@ resource "kubernetes_secret_v1" "ctfd-redis-connection" {
   data = {
     "url"             = "redis://:${var.ctfd_redis_password}@redis-replication-master.${kubernetes_namespace_v1.ctfd.metadata.0.name}.svc.cluster.local:6379/0"
     "cluster_enabled" = "0"
-    "cluster"         = null
+    # The CTFd Deployment reads this key (CACHE_REDIS_CLUSTER). A null value drops
+    # the key and the pod fails with CreateContainerConfigError, so keep it present.
+    "cluster" = ""
   }
 
   depends_on = [
-    kubernetes_namespace_v1.ctfd
+    kubernetes_namespace_v1.ctfd,
+    module.redis
   ]
 }
 
@@ -125,7 +128,7 @@ resource "kubernetes_secret_v1" "kube-ctf" {
   }
 
   data = {
-    "host"   = "https://manager.${var.cluster_dns_management}"
+    "host"   = "https://manager.${local.dns_management}"
     "secret" = var.kubectf_auth_secret
   }
 
@@ -204,7 +207,7 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
             - add_fields:
                 target: ''
                 fields:
-                  cluster: "${var.cluster_dns_management}"
+                  cluster: "${local.dns_management}"
                   application: "ctfd"
                   file: "submissions.log"
         - type: filestream
@@ -216,7 +219,7 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
             - add_fields:
                 target: ''
                 fields:
-                  cluster: "${var.cluster_dns_management}"
+                  cluster: "${local.dns_management}"
                   application: "ctfd"
                   file: "logins.log"
         - type: filestream
@@ -228,10 +231,11 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
             - add_fields:
                 target: ''
                 fields:
-                  cluster: "${var.cluster_dns_management}"
+                  cluster: "${local.dns_management}"
                   application: "ctfd"
                   file: "registrations.log"
 
+      %{~if var.filebeat_elasticsearch_host != ""}
       output.elasticsearch:
         hosts: ["https://${var.filebeat_elasticsearch_host}:443"]
         username: "${var.filebeat_elasticsearch_username}"
@@ -248,6 +252,11 @@ resource "kubernetes_secret_v1" "ctfd-filebeat-config" {
         ilm:
           enabled: true
           policy_name: "filebeat"
+      %{~else}
+      # Drop the events when no Elasticsearch host is set. The console would leak submitted flags to the pod logs
+      output.discard:
+        enabled: true
+      %{~endif}
     EOF
   }
 
@@ -300,7 +309,7 @@ module "ctfd-ingress" {
   namespace          = kubernetes_namespace_v1.ctfd.metadata.0.name
   service_name       = "ctfd"
   ingress_name       = "ctfd-ingress"
-  hostname           = var.cluster_dns_platform
+  hostname           = local.dns_platform
   traefik_middleware = "errors-ctfd@kubernetescrd"
 
   depends_on = [

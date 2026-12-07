@@ -45,6 +45,14 @@ resource "kubernetes_deployment_v1" "ctfd_exporter" {
       }
 
       spec {
+        # ghcr.io/the0mikkel/ctfd-exporter has no arm64 build. On EKS, the platform
+        # NodePool provisions an amd64 node for it; it deliberately does not tolerate
+        # the pwn-challs taint, as it holds a CTFd API token and must not share nodes
+        # with challenge containers.
+        node_selector = {
+          "kubernetes.io/arch" = "amd64"
+        }
+
         container {
           name  = "ctfd-exporter"
           image = var.image_ctfd_exporter

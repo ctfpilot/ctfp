@@ -5,7 +5,9 @@ policies:
     group_wait: 30s
     group_interval: 5m
     repeat_interval: 4h
+%{ if discord_webhook_url != "" ~}
     routes:
       - receiver: discord
         matchers:
           - severity =~ "high|critical"
+%{ endif ~}

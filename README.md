@@ -48,6 +48,8 @@ This platform deploys real-world infrastructure and will incur costs when deploy
       - [Deploying a new challenge](#deploying-a-new-challenge)
       - [Updating a challenge](#updating-a-challenge)
       - [Deploying a page](#deploying-a-page)
+      - [Generating your own kubeconfig](#generating-your-own-kubeconfig)
+      - [Deploying on AWS EKS](#deploying-on-aws-eks)
       - [The CLI tool does not seem to support my setup](#the-cli-tool-does-not-seem-to-support-my-setup)
       - [Restoring the database from a backup](#restoring-the-database-from-a-backup)
       - [Restoring the CTFd-manager](#restoring-the-ctfd-manager)
@@ -197,6 +199,8 @@ In order to even deploy the platform, the following software needs to be install
 
 And the following is required in order to deploy the platform:
 
+*The list below covers the default Hetzner Cloud provider. The platform can alternatively be deployed on AWS EKS, see [Deploying on AWS EKS](#deploying-on-aws-eks) for the requirements of that provider.*
+
 - [Hetzner Cloud](https://www.hetzner.com/cloud) account with one or more Hetzner Cloud projects
 - [Hetzner Cloud API Token](https://console.hetzner.cloud/projects) - For authenticating with the Hetzner Cloud API
 - [Hetzner S3 buckets](https://console.hetzner.cloud/projects) - For storing the Terraform state files, backups, and challenge data. We recommend using 3 separate buckets with separate access keys for security reasons
@@ -323,12 +327,13 @@ Initializes the platform configuration for a specified environment by creating a
 **Syntax:**
 
 ```bash
-./ctfp.py init [--force] [--test|--dev|--prod]
+./ctfp.py init [--force] [--test|--dev|--prod] [--provider hetzner|aws]
 ```
 
 **Options:**
 
 - `--force`: Force overwrite the configuration file if it already exists (by default, the tool prompts before overwriting)
+- `--provider`: Cloud provider the configuration is for: `hetzner` (default) or `aws`. With `aws`, the latest available EKS version is filled in, if AWS credentials are available
 - `--test`: Initialize TEST environment (default)
 - `--dev`: Initialize DEV environment
 - `--prod`: Initialize PROD environment
@@ -417,15 +422,19 @@ Generates the Terraform backend configuration file (`backend.tf`) for the specif
 **Syntax:**
 
 ```bash
-./ctfp.py generate-backend <component> <bucket> <region> <endpoint>
+./ctfp.py generate-backend <component> <bucket> <region> [<endpoint>] [--provider hetzner|aws]
 ```
 
 **Arguments:**
 
-- `<component>`: Component for which to generate the backend configuration: `cluster`, `ops`, `platform`, or `challenges`
+- `<component>`: Component for which to generate the backend configuration: `cluster`, `cluster-eks`, `ops`, `platform`, or `challenges`
 - `<bucket>`: Name of the S3 bucket to use for storing the Terraform state
 - `<region>`: Region where the S3 bucket is located
-- `<endpoint>`: Endpoint URL for the S3-compatible storage. For example `nbg1.your-objectstorage.com` for Hetzner Cloud Object Storage in `nbg1` region.
+- `<endpoint>`: Endpoint URL for the S3-compatible storage. For example `nbg1.your-objectstorage.com` for Hetzner Cloud Object Storage in `nbg1` region. Omitted for AWS S3.
+
+**Options:**
+
+- `--provider`: Storage provider for the state: `hetzner` (default, S3-compatible storage with an endpoint) or `aws` (AWS S3, using the ambient AWS credentials). `cluster-eks` always uses AWS S3.
 
 **Example:**
 
@@ -445,13 +454,13 @@ Deploys one or more components of the platform to the specified environment. Can
 **Syntax:**
 
 ```bash
-./ctfp.py deploy <component> [--auto-apply] [--test|--dev|--prod]
+./ctfp.py deploy <component> [--auto-apply] [--test|--dev|--prod] [--provider hetzner|aws]
 ```
 
 **Arguments:**
 
 - `<component>`: Component to deploy: `cluster`, `ops`, `platform`, `challenges`, or `all`
-  - `cluster`: Provisions Kubernetes infrastructure on Hetzner Cloud
+  - `cluster`: Provisions Kubernetes infrastructure on Hetzner Cloud (or AWS EKS with `--provider aws`)
   - `ops`: Deploys operational tools (ArgoCD, monitoring, logging, ingress)
   - `platform`: Deploys CTFd scoreboard and associated services
   - `challenges`: Deploys CTF challenges infrastructure
@@ -463,6 +472,7 @@ Deploys one or more components of the platform to the specified environment. Can
 - `--test`: Deploy to TEST environment (default)
 - `--dev`: Deploy to DEV environment
 - `--prod`: Deploy to PROD environment
+- `--provider`: Cloud provider: `hetzner` (default) or `aws`. Must be the same for every component of an environment
 
 **Example:**
 
@@ -486,7 +496,7 @@ Destroys one or more components of the platform. This is the reverse of `deploy`
 **Syntax:**
 
 ```bash
-./ctfp.py destroy <component> [--auto-apply] [--test|--dev|--prod]
+./ctfp.py destroy <component> [--auto-apply] [--test|--dev|--prod] [--provider hetzner|aws]
 ```
 
 **Arguments:**
@@ -499,6 +509,7 @@ Destroys one or more components of the platform. This is the reverse of `deploy`
 - `--test`: Destroy TEST environment (default)
 - `--dev`: Destroy DEV environment
 - `--prod`: Destroy PROD environment
+- `--provider`: Cloud provider: `hetzner` (default) or `aws`. Must match the provider used to deploy
 
 **Example:**
 
@@ -604,6 +615,10 @@ The challenge should be formatted using the [CTF Pilot's Challenges Template](ht
 
 In the configuration file, you will need to add the challenge under the `Challenges configuration` section.
 
+Optionally, the challenge lists (`challenges_static`, `challenges_shared` and `challenges_instanced`) can be moved out of `automated.<env>.tfvars` into `challenges/challenges-list.<env>.tfvars` (e.g. `challenges/challenges-list.test.tfvars`).
+This file contains no secrets, so it can be git-tracked and shared between team members, ensuring a published challenge isn't lost or overwritten by someone else's deploy using a different local `automated.<env>.tfvars`.
+If the file exists, `deploy challenges` uses it and ignores the challenge lists in `automated.<env>.tfvars`.
+
 For static files, add the challenge under the `challenges_static` list:
 
 ```hcl
@@ -695,6 +710,94 @@ In order to deploy the new page, you need to deploy the `platform` component usi
 To remove a page, you need to remove it from the configuration file, and then deploy the `platform` component again.
 
 Page changes are automatically and continuously deployed through ArgoCD, so no manual intervention is required after the initial deployment.
+
+#### Generating your own kubeconfig
+
+The `kube-config/` directory is git ignored, so each team member needs to generate their own kubeconfig locally in order to interact with the cluster using `kubectl`.
+
+Provided you have access to the same Terraform state backend and the required cloud credentials (Hetzner API token, or AWS credentials for the EKS provider), you can generate your own copy by re-running the cluster deploy:
+
+```bash
+./ctfp.py deploy cluster --<env>
+```
+
+This re-applies the `cluster` component (a no-op if nothing has changed) and re-exports the kubeconfig to `kube-config/kube-config.<env>.yml`.
+
+Alternatively, you can export it directly from the existing Terraform state, from the `cluster` (Hetzner) or `cluster-eks` (AWS) directory:
+
+```bash
+cd cluster # or cluster-eks
+tofu init -backend-config=../backend/generated/cluster.hcl # or cluster-eks.hcl
+tofu workspace select <env>
+tofu output --raw kubeconfig > ../kube-config/kube-config.<env>.yml
+```
+
+Once generated, load it into your shell with:
+
+```bash
+source kubectl.sh <env>
+```
+
+> [!NOTE]
+> For the AWS EKS provider, the generated kubeconfig uses the `aws eks get-token` exec plugin, so your AWS credentials must remain valid whenever you use `kubectl`.
+>
+> The kubeconfig grants full admin access to the cluster. Treat it as a sensitive credential, and never commit it to version control.
+
+#### Deploying on AWS EKS
+
+Instead of Hetzner Cloud, the platform can be deployed on [AWS EKS](https://aws.amazon.com/eks/) by passing `--provider aws` to the CLI.
+The `cluster-eks` component then replaces the `cluster` component, while `ops`, `platform` and `challenges` are shared between both providers.
+
+| Hetzner (`cluster`)                          | AWS (`cluster-eks`)                                                         |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| k3s on Hetzner Cloud servers (kube-hetzner)  | EKS Auto Mode, nodes provisioned through Karpenter `NodePool`s              |
+| Custom MicroOS images built with Packer      | AWS managed node images (no image build step)                               |
+| Hetzner Load Balancer                        | AWS Network Load Balancer, created for the Traefik service                  |
+| Traefik bundled with k3s                     | Traefik deployed through Helm by the `ops` component                        |
+| Cloudflare DNS and DNS-01 certificates       | Route 53 DNS and DNS-01 certificates (cert-manager through IRSA)            |
+| Hetzner Object Storage buckets               | An S3 bucket and scoped IAM user created by `cluster-eks`                   |
+| `hcloud_token` and SSH keys in the tfvars    | Ambient AWS credentials (`aws sso login` or environment variables)          |
+
+*The DNS provider follows the cloud provider: the AWS path only supports Route 53, and the Hetzner path only supports Cloudflare.*
+
+**Requirements:**
+
+- [AWS CLI](https://aws.amazon.com/cli/) v2, logged in to the target account (e.g. `aws sso login`). The CLI exports these credentials for Terraform, and the kubeconfig uses `aws eks get-token`.
+- Three public Route 53 hosted zones in the account, for the management, platform and challenge domains (e.g. `mgmt.example.com`, `ctf.example.com` and `challs.example.com`). The challenges are served under the challenge zone itself, e.g. `challs.example.com` and `*.challs.example.com`.
+- An AWS S3 bucket for the Terraform state.
+- The remaining requirements from [Pre-requisites](#pre-requisites), except the Hetzner and Cloudflare ones.
+
+**Configuration:** Fill out the `AWS / EKS configuration` section of `automated.<env>.tfvars` (`aws_region`, `aws_availability_zones`, `eks_cluster_name`, `eks_cluster_version` and the `route53_zone_*` names). The Hetzner, SSH and Cloudflare values are not used.
+The cert-manager Route 53 settings and the S3 storage settings (`s3_*` and `ctf_s3_*`) are generated from the `cluster-eks` outputs on deploy, and written to the git-ignored `cluster-eks/outputs.<env>.tfvars`, which takes precedence over `automated.<env>.tfvars`.
+
+**Deploying:**
+
+```bash
+aws sso login
+
+# Terraform state in AWS S3
+./ctfp.py generate-backend cluster-eks <bucket> <region>
+./ctfp.py generate-backend ops <bucket> <region> --provider aws
+./ctfp.py generate-backend platform <bucket> <region> --provider aws
+./ctfp.py generate-backend challenges <bucket> <region> --provider aws
+
+./ctfp.py deploy all --provider aws --<env>
+```
+
+`--provider aws` must be passed for every component of the environment, also when deploying or destroying them individually.
+
+**Node pools:** `ops` creates the following Karpenter `NodePool`s on EKS:
+
+- `platform` - Pool for everything that is not a challenge (CTFd, MariaDB, Redis, monitoring, ArgoCD, etc.), labelled `cluster.ctfpilot.com/node=agent`, like the Hetzner agent nodes. Untainted, on-demand, arm64 or amd64, and preferred by Karpenter through its weight.
+- `challs` - The default pool for challenges (arm64, on-demand), labelled and tainted `cluster.ctfpilot.com/node=scaler:PreferNoSchedule` like the Hetzner challenge nodes, so challenge images must be available for arm64.
+- `pwn-challs` - amd64 pool for challenges that depend on x86-64 behaviour (e.g. glibc heap exploitation). It is tainted `cluster.ctfpilot.com/node=pwn-scaler:NoSchedule`, so challenges must tolerate the taint and select `kubernetes.io/arch: amd64` to run here.
+
+Challenge containers are attacker-controlled, so they are kept on separate nodes from the platform. This separation is soft, as on Hetzner: the challenge templates only tolerate the `PreferNoSchedule` taint.
+The challenge namespaces' egress block (no access to private, link-local and other internal ranges) is enforced by the EKS Auto Mode network policy controller, which `cluster-eks` enables through `eks_enforce_network_policies` (default `true`).
+
+All pools only consolidate empty nodes and do not replace drifted nodes, so running challenge instances and platform pods are not evicted during the CTF. Roll out new node images outside of the event, by removing the `Drifted` budget in `ops/eks-node-pools.tf`.
+
+To avoid players waiting for new nodes, a warm pool of low-priority placeholder pods can be kept on each pool through `eks_warm_pool_slots` (e.g. `{ challs = 39, "pwn-challs" = 6 }`). Challenge pods preempt the placeholders and start on an existing node, while Karpenter provisions a replacement node in the background.
 
 #### The CLI tool does not seem to support my setup
 
@@ -835,7 +938,8 @@ ctfp/
 ├── keys/                      # Generated SSH keys
 ├── terraform/                 # Terraform plans
 ├── tf-modules/                # Reusable Terraform modules
-├── cluster/                   # Cluster component Terraform configurations
+├── cluster/                   # Cluster component Terraform configurations (Hetzner Cloud)
+├── cluster-eks/               # Cluster component Terraform configurations (AWS EKS)
 ├── ops/                       # Ops component Terraform configurations
 ├── platform/                  # Platform component Terraform configurations
 ├── challenges/                # Challenges component Terraform configurations

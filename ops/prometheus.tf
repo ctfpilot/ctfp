@@ -98,7 +98,7 @@ resource "kubernetes_secret" "grafana-alerts-contact-rules" {
 
   data = {
     for file in fileset("${path.module}/prometheus/grafana/contact", "*.yaml") : file => templatefile("${path.module}/prometheus/grafana/contact/${file}", {
-      cluster_dns_management = var.cluster_dns_management,
+      cluster_dns_management = local.dns_management,
       discord_webhook_url    = var.discord_webhook_url,
     })
   }
@@ -117,7 +117,7 @@ resource "kubernetes_config_map" "grafana-alerts-notification-rules" {
 
   data = {
     for file in fileset("${path.module}/prometheus/grafana/notification", "*.yaml") : file => templatefile("${path.module}/prometheus/grafana/notification/${file}", {
-      cluster_dns_management = var.cluster_dns_management,
+      cluster_dns_management = local.dns_management,
       discord_webhook_url    = var.discord_webhook_url,
     })
   }
@@ -133,6 +133,8 @@ resource "helm_release" "prometheus" {
   repository = "https://prometheus-community.github.io/helm-charts"
   chart      = "kube-prometheus-stack"
   version    = var.kube_prometheus_stack_version
+  timeout    = 900
+  wait       = true
 
   # Set password for grafana dashboard
   set_sensitive = [{
@@ -140,21 +142,26 @@ resource "helm_release" "prometheus" {
     value = var.grafana_admin_password
   }]
 
-  # Use PVC for prometheus data
-  set = [
-    # {
-    #   name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
-    #   value = "longhorn"
-    # },
-    {
-      name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage"
-      value = var.prometheus_storage_size
-    }
-  ]
+  # Use PVC for prometheus data.
+  # On EKS, pin the CSI-backed gp3 class created in eks-node-pools.tf; elsewhere use the cluster default storage class.
+  set = concat(
+    local.use_eks ? [
+      {
+        name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
+        value = kubernetes_storage_class_v1.gp3[0].metadata[0].name
+      }
+    ] : [],
+    [
+      {
+        name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage"
+        value = var.prometheus_storage_size
+      }
+    ]
+  )
 
   values = [
     templatefile("${path.module}/prometheus/kube_prometheus_custom_values.yaml", {
-      cluster_dns_management = var.cluster_dns_management,
+      cluster_dns_management = local.dns_management,
       discord_webhook_url    = var.discord_webhook_url,
       prometheus_replicas    = local.prometheus_replicas
     })
@@ -190,7 +197,7 @@ resource "kubernetes_ingress_v1" "grafana-ingress" {
     }
 
     rule {
-      host = "grafana.${var.cluster_dns_management}"
+      host = "grafana.${local.dns_management}"
       http {
         path {
           backend {
@@ -207,7 +214,7 @@ resource "kubernetes_ingress_v1" "grafana-ingress" {
 
     tls {
       hosts = [
-        "grafana.${var.cluster_dns_management}"
+        "grafana.${local.dns_management}"
       ]
       secret_name = "grafana-ingress-tls-cert"
     }

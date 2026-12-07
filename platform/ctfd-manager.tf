@@ -264,6 +264,12 @@ resource "kubernetes_deployment_v1" "ctfd-manager" {
 
       spec {
         service_account_name = kubernetes_service_account_v1.ctfd-manager.metadata.0.name
+
+        # The ctfd-manager image has no arm64 build
+        node_selector = {
+          "kubernetes.io/arch" = "amd64"
+        }
+
         image_pull_secrets {
           name = "dockerconfigjson-github-com"
         }
@@ -319,7 +325,7 @@ resource "kubernetes_deployment_v1" "ctfd-manager" {
 
           env {
             name  = "CTFD_URL"
-            value = "https://${var.cluster_dns_platform}"
+            value = "https://${local.dns_platform}"
           }
 
           port {
@@ -413,7 +419,7 @@ module "ctfd-manager-ingress" {
 
   namespace    = kubernetes_namespace_v1.challenge-config.metadata.0.name
   service_name = kubernetes_service_v1.ctfd-manager.metadata.0.name
-  hostname     = "ctfd-manager.${var.cluster_dns_management}"
+  hostname     = "ctfd-manager.${local.dns_management}"
 
   depends_on = [
     kubernetes_namespace_v1.challenge-config,

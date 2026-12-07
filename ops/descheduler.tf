@@ -19,6 +19,65 @@ resource "helm_release" "descheduler" {
         enabled   = true
         namespace = "prometheus"
       }
+
+      # Chart default policy, plus a DefaultEvictor labelSelector so instanced
+      # challenge pods are never evicted (that restarts a player's instance).
+      # The whole profile is repeated because Helm replaces lists, not merges.
+      deschedulerPolicy = {
+        profiles = [{
+          name = "default"
+          pluginConfig = [
+            {
+              name = "DefaultEvictor"
+              args = {
+                podProtections = {
+                  defaultDisabled = ["PodsWithLocalStorage"]
+                  extraEnabled    = ["PodsWithPVC"]
+                }
+                labelSelector = {
+                  matchExpressions = [{
+                    key      = "ctfpilot.com/component"
+                    operator = "NotIn"
+                    values   = ["instanced-challenge"]
+                  }]
+                }
+              }
+            },
+            { name = "RemoveDuplicates" },
+            {
+              name = "RemovePodsHavingTooManyRestarts"
+              args = {
+                podRestartThreshold     = 100
+                includingInitContainers = true
+              }
+            },
+            {
+              name = "RemovePodsViolatingNodeAffinity"
+              args = {
+                nodeAffinityType = ["requiredDuringSchedulingIgnoredDuringExecution"]
+              }
+            },
+            { name = "RemovePodsViolatingNodeTaints" },
+            { name = "RemovePodsViolatingInterPodAntiAffinity" },
+            { name = "RemovePodsViolatingTopologySpreadConstraint" },
+            {
+              name = "LowNodeUtilization"
+              args = {
+                thresholds       = { cpu = 20, memory = 20, pods = 20 }
+                targetThresholds = { cpu = 50, memory = 50, pods = 50 }
+              }
+            },
+          ]
+          plugins = {
+            balance = {
+              enabled = ["RemoveDuplicates", "RemovePodsViolatingTopologySpreadConstraint", "LowNodeUtilization"]
+            }
+            deschedule = {
+              enabled = ["RemovePodsHavingTooManyRestarts", "RemovePodsViolatingNodeTaints", "RemovePodsViolatingNodeAffinity", "RemovePodsViolatingInterPodAntiAffinity"]
+            }
+          }
+        }]
+      }
     })
   ]
 }

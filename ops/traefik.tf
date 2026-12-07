@@ -53,7 +53,7 @@ resource "kubernetes_ingress_v1" "traefik-dashboard-ingress" {
     }
 
     rule {
-      host = "traefik.${var.cluster_dns_management}"
+      host = "traefik.${local.dns_management}"
       http {
         path {
           backend {
@@ -70,7 +70,7 @@ resource "kubernetes_ingress_v1" "traefik-dashboard-ingress" {
 
     tls {
       hosts = [
-        "traefik.${var.cluster_dns_management}"
+        "traefik.${local.dns_management}"
       ]
       secret_name = "traefik-dashboard-tls-cert"
     }
@@ -106,6 +106,18 @@ resource "kubernetes_service" "traefik_metrics" {
   }
 }
 
+
+
+resource "kubernetes_namespace" "traefik" {
+  # On EKS path: create the namespace explicitly so the configmap can be created
+  # before the Traefik helm_release runs (which mounts the configmap).
+  # On Hetzner: k3s pre-creates the traefik namespace.
+  count = local.use_eks ? 1 : 0
+  metadata {
+    name = var.traefik_namespace
+  }
+}
+
 resource "kubernetes_config_map_v1" "ctfd_filebeat_config" {
   metadata {
     name      = "ctfd-filebeat-config"
@@ -123,7 +135,7 @@ resource "kubernetes_config_map_v1" "ctfd_filebeat_config" {
         - add_fields:
             target: ''
             fields:
-              cluster_dns: "${var.cluster_dns_management}"
+              cluster_dns: "${local.dns_management}"
         - decode_json_fields:
             fields: ["message"]
             process_array: false
@@ -133,6 +145,7 @@ resource "kubernetes_config_map_v1" "ctfd_filebeat_config" {
         - drop_fields:
             fields: ["ecs.version"]
 
+      %{~if local.filebeat_enabled}
       output.elasticsearch:
         hosts: ["https://${var.filebeat_elasticsearch_host}:443"]
         username: "${var.filebeat_elasticsearch_username}"
@@ -149,11 +162,114 @@ resource "kubernetes_config_map_v1" "ctfd_filebeat_config" {
         ilm:
           enabled: true
           policy_name: "filebeat"
+      %{~else}
+      # Filebeat has no "null" output, so drop the events when no Elasticsearch host is set
+      output.discard:
+        enabled: true
+      %{~endif}
     EOF
   }
+
+  depends_on = [kubernetes_namespace.traefik]
 }
 
+# EKS path: deploy Traefik via helm (k3s/Hetzner path has Traefik pre-installed, configured via HelmChartConfig below)
+resource "helm_release" "traefik" {
+  count = local.use_eks ? 1 : 0
+
+  name             = "traefik"
+  repository       = "https://traefik.github.io/charts"
+  chart            = "traefik"
+  version          = var.traefik_chart_version
+  namespace        = var.traefik_namespace
+  create_namespace = false
+  wait             = true
+  timeout          = 600
+
+  values = concat([
+    <<-EOF
+      autoscaling:
+        enabled: true
+        minReplicas: ${local.traefik_min_replicas}
+        maxReplicas: ${local.traefik_max_replicas}
+      resources:
+        requests:
+          cpu: "500m"
+          memory: "100Mi"
+        limits:
+          cpu: "2000m"
+          memory: "1Gi"
+      logs:
+        access:
+          enabled: true
+          format: json
+          filePath: "/var/log/traefik/access.log"
+          bufferingSize: 1000
+          fields:
+            headers:
+              defaultmode: keep
+              names:
+                Accept: drop
+                Connection: drop
+                Authorization: redact
+      env:
+        - name: TZ
+          value: "UTC"
+      service:
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-type: "external"
+          service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: "ip"
+          service.beta.kubernetes.io/aws-load-balancer-scheme: "internet-facing"
+      deployment:
+        additionalVolumes:
+          - name: logs
+          - name: ctfd-filebeat-config
+            configMap:
+              name: ctfd-filebeat-config
+          - name: filebeat-data
+            emptyDir: {}
+      additionalVolumeMounts:
+        - name: logs
+          mountPath: /var/log/traefik
+    EOF
+    ],
+    # Ship the access logs to Elasticsearch through a filebeat sidecar, same as the k3s Traefik on the Hetzner path
+    local.filebeat_enabled ? [yamlencode({
+      deployment = {
+        initContainers = [{
+          name    = "fix-permissions"
+          image   = "busybox:latest"
+          command = ["sh", "-c", "mkdir -p /usr/share/filebeat/data"]
+          volumeMounts = [{
+            name      = "filebeat-data"
+            mountPath = "/usr/share/filebeat/data"
+          }]
+        }]
+        additionalContainers = [{
+          name            = "traefik-stream-accesslog"
+          image           = var.image_filebeat
+          imagePullPolicy = "Always"
+          volumeMounts = [
+            { name = "logs", mountPath = "/var/log/traefik" },
+            { name = "ctfd-filebeat-config", mountPath = "/usr/share/filebeat/filebeat.yml", subPath = "filebeat.yml" },
+            { name = "filebeat-data", mountPath = "/usr/share/filebeat/data" },
+          ]
+          resources = {
+            requests = { cpu = "10m", memory = "56M" }
+            limits   = { cpu = "100m", memory = "256M" }
+          }
+        }]
+      }
+    })] : []
+  )
+
+  depends_on = [kubernetes_config_map_v1.ctfd_filebeat_config]
+}
+
+# Hetzner path: amend the k3s built-in Traefik Helm chart via HelmChartConfig
 resource "kubernetes_manifest" "traefik-additional-config" {
+  count = local.use_eks ? 0 : 1
+
   manifest = {
     apiVersion = "helm.cattle.io/v1"
     kind       = "HelmChartConfig"
@@ -222,7 +338,7 @@ resource "kubernetes_manifest" "traefik-additional-config" {
                 memory: "56M"
               limits:
                 cpu: "100m"
-                memory: "256M"         
+                memory: "256M"
           additionalVolumes:
           - name: logs
           - name: ctfd-filebeat-config

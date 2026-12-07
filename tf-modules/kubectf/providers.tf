@@ -25,6 +25,12 @@ variable "challenge_dns" {
   type        = string
 }
 
+variable "challenges_host" {
+  description = "Hostname for the challenges landing page. Defaults to challs.<challenge_dns>. Set explicitly when the challenge DNS zone itself should serve the landing page (e.g. a dedicated Route 53 zone on EKS)."
+  type        = string
+  default     = ""
+}
+
 variable "management_dns" {
   description = "DNS name for the management interface, may be the same as the challenges as subdomains will be used (management.<management_dns>)"
   type        = string

@@ -26,14 +26,40 @@ variable "environment" {
   nullable    = false
 }
 
+variable "eks_cluster_name" {
+  type        = string
+  default     = ""
+  description = "Name of the EKS cluster. Leave empty when not using AWS."
+}
+
+variable "aws_region" {
+  type        = string
+  default     = ""
+  description = "AWS region. Only used on the EKS path."
+}
+
+variable "route53_zone_management" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for management services. Only used on the EKS path."
+}
+
+variable "route53_zone_platform" {
+  type        = string
+  default     = ""
+  description = "Route 53 hosted zone name for the CTFd platform. Only used on the EKS path."
+}
+
 variable "cluster_dns_management" {
   type        = string
+  default     = ""
   description = "The specific domain name to use for the DNS records for the management part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_management`"
   nullable    = false
 }
 
 variable "cluster_dns_platform" {
   type        = string
+  default     = ""
   description = "The domain name to use for the DNS records for the platform part of the cluster. Must be the TLD or subdomain of `cloudflare_dns_platform`"
   nullable    = false
 }
@@ -61,18 +87,22 @@ variable "git_token" {
 variable "filebeat_elasticsearch_host" {
   type        = string
   nullable    = false
-  description = "The hostname of the Elasticsearch instance for Filebeat to send logs to. Must be a https 443 endpoint."
+  default     = ""
+  description = "The hostname of the Elasticsearch instance for Filebeat to send logs to. Must be a https 443 endpoint. Leave empty to disable Filebeat."
 }
 
 variable "filebeat_elasticsearch_username" {
   type        = string
   nullable    = false
+  default     = ""
   description = "The username for Elasticsearch authentication."
 }
 
 variable "filebeat_elasticsearch_password" {
   type        = string
   nullable    = false
+  default     = ""
+  sensitive   = true
   description = "The password for Elasticsearch authentication."
 }
 

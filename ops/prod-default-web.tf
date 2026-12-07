@@ -36,7 +36,7 @@ resource "kubernetes_ingress_v1" "prod-default-web" {
     }
 
     rule {
-      host = var.cluster_dns_management
+      host = local.dns_management
       http {
         path {
           path = "/"
@@ -54,7 +54,7 @@ resource "kubernetes_ingress_v1" "prod-default-web" {
 
     tls {
       hosts = [
-        "${var.cluster_dns_management}"
+        "${local.dns_management}"
       ]
 
       secret_name = "prod-default-web-cert"

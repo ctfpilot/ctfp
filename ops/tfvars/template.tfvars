@@ -21,7 +21,7 @@ kubeconfig = "AA==" # The base64 encoded kubeconfig file (base64 -w 0 <file>)
 # ------------------------
 environment            = "test"    # Deployment environment name for the CTF (i.e. prod, staging, dev, test)
 email                  = "<email>" # Email to use for the ACME certificate
-discord_webhook_url    = "<url>"   # Discord webhook URL for sending alerts and notifications
+discord_webhook_url    = "<url>"   # Discord webhook URL for sending alerts and notifications. Set to "" to disable Discord alerts
 
 # ------------------------
 # Cloudflare variables
@@ -62,9 +62,6 @@ argocd_github_secret  = "<argocd-github-secret>" # The GitHub secret for ArgoCD 
 # Grafana password
 grafana_admin_password = "<grafana-password>" # The password for the Grafana admin user
 
-# Alert endpoints
-discord_webhook_url = "<discord-webhook-url>" # Discord webhook URL for notifications
-
 # Username and password for basic auth (used for some management services)
 # user: The username for the basic auth 
 # password: The password for the basic auth
@@ -78,7 +75,7 @@ traefik_redis_password = "<password>" # Password for the Traefik Redis backend
 # Values are maintained in the variables.tf file.
 # You can override these values by uncommenting and setting your own images here.
 
-# image_error_fallback = "ghcr.io/ctfpilot/error-fallback:1.2.1" # The docker image for the error fallback deployment. See https://github.com/ctfpilot/error-fallback
+# image_error_fallback = "ghcr.io/ctfpilot/error-fallback:1.2.2" # The docker image for the error fallback deployment. See https://github.com/ctfpilot/error-fallback
 # image_filebeat = "docker.elastic.co/beats/filebeat:8.19.19"      # The docker image for Filebeat
 
 # ----------------------

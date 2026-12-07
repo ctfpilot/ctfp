@@ -125,7 +125,7 @@ resource "kubernetes_service_v1" "landing" {
 }
 
 locals {
-  challenges_host = "challs.${var.challenge_dns}"
+  challenges_host = var.challenges_host != "" ? var.challenges_host : "challs.${var.challenge_dns}"
 }
 
 resource "kubernetes_ingress_v1" "landing" {
